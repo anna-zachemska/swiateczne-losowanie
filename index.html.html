@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Świąteczne Losowanie Prezentów 🎄</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFBF7;
+            background-image: radial-gradient(#E5D9C5 1px, transparent 1px);
+            background-size: 24px 24px;
+            color: #1E293B;
+        }
+        .font-festive {
+            font-family: 'Playfair Display', serif;
+        }
+        @keyframes pulse-gift {
+            0%, 100% { transform: scale(1) rotate(0deg); }
+            25% { transform: scale(1.08) rotate(-4deg); }
+            50% { transform: scale(1.12) rotate(4deg); }
+            75% { transform: scale(1.08) rotate(-2deg); }
+        }
+        .animate-gift {
+            animation: pulse-gift 2s infinite ease-in-out;
+        }
+        @keyframes reveal-pop {
+            0% { opacity: 0; transform: scale(0.8) translateY(15px); }
+            70% { opacity: 1; transform: scale(1.05) translateY(-3px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-reveal {
+            animation: reveal-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between py-6 px-4 sm:px-6">
+
+    <!-- Główny kontener aplikacji -->
+    <main class="w-full max-w-xl my-auto">
+        
+        <!-- Nagłówek wspólny -->
+        <header class="text-center mb-6">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-red-100 text-red-700 text-3xl mb-3 shadow-sm border border-red-200">
+                🎄
+            </div>
+            <h1 class="font-festive text-3xl sm:text-4xl font-bold text-red-800 tracking-tight">
+                Świąteczne Losowanie
+            </h1>
+            <p class="text-stone-600 text-sm sm:text-base mt-1">
+                Tajny Mikołaj bez rejestracji i bez psucia niespodzianki
+            </p>
+        </header>
+
+        <!-- Komunikat błędu / powiadomienia (zamiast alert) -->
+        <div id="toastMessage" class="hidden fixed top-5 left-1/2 transform -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-lg font-medium text-sm transition-all duration-300 flex items-center gap-2 max-w-[90vw]">
+            <span id="toastIcon"></span>
+            <span id="toastText"></span>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- WIDOK 1: TRYB ORGANIZATORA                 -->
+        <!-- ========================================== -->
+        <section id="organizerView" class="bg-white rounded-3xl shadow-xl border border-stone-200/80 p-6 sm:p-8 space-y-6">
+            
+            <!-- Krok 1: Uczestnicy -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label class="block text-base font-bold text-emerald-900">
+                        1. Kto bierze udział? <span id="participantCount" class="text-xs font-normal bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full ml-1">0 osób</span>
+                    </label>
+                    <button type="button" onclick="toggleBulkModal()" class="text-xs font-medium text-red-700 hover:text-red-800 underline">
+                        Wklej całą listę
+                    </button>
+                </div>
+
+                <!-- Dodawanie pojedyncze -->
+                <div class="flex gap-2">
+                    <input type="text" id="newParticipantInput" placeholder="Wpisz imię (np. Babcia Zosia)..." 
+                        class="flex-1 rounded-xl border border-stone-300 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent transition"
+                        onkeypress="if(event.key === 'Enter') addParticipant()">
+                    <button type="button" onclick="addParticipant()" 
+                        class="bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-semibold px-5 py-3 rounded-xl text-sm transition shadow-sm shrink-0">
+                        + Dodaj
+                    </button>
+                </div>
+
+                <!-- Pole do wklejenia listy (domyślnie ukryte) -->
+                <div id="bulkAddArea" class="hidden mt-3 p-3 bg-stone-50 rounded-2xl border border-stone-200 space-y-2">
+                    <p class="text-xs text-stone-600">Wpisz lub wklej imiona (każde w nowej linii lub oddzielone przecinkiem):</p>
+                    <textarea id="bulkInput" rows="3" placeholder="Anna&#10;Marek&#10;Kasia&#10;Tomek" class="w-full rounded-xl border border-stone-300 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" onclick="toggleBulkModal()" class="px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-200 rounded-lg">Anuluj</button>
+                        <button type="button" onclick="processBulkAdd()" class="px-4 py-1.5 text-xs bg-emerald-700 text-white font-medium rounded-lg hover:bg-emerald-800">Dodaj wszystkich</button>
+                    </div>
+                </div>
+
+                <!-- Lista dodanych osób -->
+                <div id="participantsList" class="flex flex-wrap gap-2 mt-3 min-h-[36px]">
+                    <span class="text-xs text-stone-400 italic py-1">Dodaj minimum 3 osoby, aby rozpocząć losowanie...</span>
+                </div>
+            </div>
+
+            <hr class="border-stone-100">
+
+            <!-- Krok 2: Wykluczenia (Opcjonalne) -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label class="block text-base font-bold text-emerald-900">
+                        2. Wykluczenia <span class="text-xs font-normal text-stone-500">(opcjonalnie)</span>
+                    </label>
+                </div>
+                <p class="text-xs text-stone-500 mb-3">Np. jeśli małżeństwa lub pary nie powinny losować siebie nawzajem.</p>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-7 gap-2 items-center">
+                    <select id="exclFrom" class="sm:col-span-3 rounded-xl border border-stone-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-600">
+                        <option value="">Wybierz osobę...</option>
+                    </select>
+                    <div class="sm:col-span-1 text-center text-xs font-semibold text-stone-400">nie losuje</div>
+                    <select id="exclTo" class="sm:col-span-3 rounded-xl border border-stone-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-600">
+                        <option value="">Wybierz osobę...</option>
+                    </select>
+                </div>
+                <div class="mt-2 flex items-center justify-between">
+                    <label class="inline-flex items-center gap-2 text-xs text-stone-600 cursor-pointer select-none">
+                        <input type="checkbox" id="exclMutual" checked class="rounded text-red-600 focus:ring-red-500 w-4 h-4">
+                        <span>W obie strony (nikt z tej pary nie wylosuje drugiego)</span>
+                    </label>
+                    <button type="button" onclick="addExclusion()" class="text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 px-3.5 py-2 rounded-xl transition">
+                        + Dodaj regułę
+                    </button>
+                </div>
+
+                <!-- Lista aktywnych wykluczeń -->
+                <div id="exclusionsList" class="mt-3 space-y-1.5"></div>
+            </div>
+
+            <hr class="border-stone-100">
+
+            <!-- Krok 3: Wiadomość / Budżet -->
+            <div>
+                <label for="eventNote" class="block text-base font-bold text-emerald-900 mb-1">
+                    3. Budżet lub zasady <span class="text-xs font-normal text-stone-500">(opcjonalnie)</span>
+                </label>
+                <input type="text" id="eventNote" placeholder="Np. Budżet do 100 zł. Prezenty wręczamy w Wigilię!" 
+                    class="w-full rounded-xl border border-stone-300 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-600">
+            </div>
+
+            <!-- Przycisk główny losowania -->
+            <div class="pt-2">
+                <button type="button" onclick="generateLinks()" 
+                    class="w-full bg-gradient-to-r from-red-700 to-red-600 hover:from-red-800 hover:to-red-700 active:scale-[0.99] text-white font-bold py-4 px-6 rounded-2xl shadow-lg shadow-red-700/20 text-base transition flex items-center justify-center gap-2">
+                    <span>🎲 Wylosuj pary i wygeneruj linki</span>
+                </button>
+            </div>
+
+            <!-- Sekcja wygenerowanych linków -->
+            <div id="generatedLinksSection" class="hidden pt-4 border-t-2 border-dashed border-amber-300 space-y-4">
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+                    <h2 class="font-bold text-amber-900 text-base flex items-center gap-2">
+                        <span>✨ Gotowe! Rozdaj linki uczestnikom</span>
+                    </h2>
+                    <p class="text-xs text-amber-800 mt-1 leading-relaxed">
+                        Wyniki są zaszyfrowane wewnątrz każdego linku. <strong>Nie widzisz, kto kogo wylosował</strong>, więc Ty też możesz bezpiecznie wziąć udział! Wyślij każdemu jego indywidualny link (np. na Messengerze, WhatsAppie lub SMS-em).
+                    </p>
+                </div>
+
+                <div id="linksContainer" class="space-y-2.5">
+                    <!-- Tutaj pojawią się kafelki z linkami -->
+                </div>
+
+                <div class="text-center pt-2">
+                    <button type="button" onclick="generateLinks()" class="text-xs text-stone-500 hover:text-red-700 underline">
+                        🔄 Wylosuj pary jeszcze raz
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- WIDOK 2: TRYB UCZESTNIKA (Z HASH URL)      -->
+        <!-- ========================================== -->
+        <section id="participantView" class="hidden bg-white rounded-3xl shadow-xl border border-stone-200/80 p-6 sm:p-10 text-center space-y-6">
+            
+            <!-- Stan przed odkryciem -->
+            <div id="mysteryBoxState" class="space-y-6 py-4">
+                <div class="inline-block text-6xl sm:text-7xl animate-gift select-none">
+                    🎁
+                </div>
+                
+                <div class="space-y-2">
+                    <p class="text-xs uppercase tracking-widest font-bold text-emerald-700">Tajne losowanie świąteczne</p>
+                    <h2 class="font-festive text-2xl sm:text-3xl font-bold text-stone-900">
+                        Cześć, <span id="viewerName" class="text-red-700">Uczestniku</span>!
+                    </h2>
+                    <p class="text-stone-600 text-sm sm:text-base max-w-md mx-auto">
+                        Święty Mikołaj przydzielił już zadania. Upewnij się, że nikt nie patrzy Ci przez ramię, i kliknij poniżej!
+                    </p>
+                </div>
+
+                <button type="button" onclick="revealTarget()" 
+                    class="w-full sm:w-auto bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 active:scale-95 text-white font-bold py-4 px-8 rounded-2xl shadow-lg shadow-emerald-700/25 text-base sm:text-lg transition inline-flex items-center justify-center gap-2">
+                    <span>Odkryj swój los 🎁</span>
+                </button>
+            </div>
+
+            <!-- Stan po odkryciu wyniku -->
+            <div id="revealedState" class="hidden space-y-6 py-2 animate-reveal">
+                <div class="text-4xl">🎅✨🎄</div>
+                
+                <div class="space-y-1">
+                    <p class="text-sm font-medium text-stone-500">W tym roku kupujesz prezent dla:</p>
+                    <div class="my-4 py-6 px-4 bg-gradient-to-b from-red-50 to-amber-50/60 border-2 border-dashed border-red-300 rounded-2xl shadow-inner">
+                        <span id="targetPersonName" class="font-festive text-3xl sm:text-4xl font-bold text-red-700 break-words">
+                            Imię Osoby
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Informacja od organizatora (jeśli podano) -->
+                <div id="viewerNoteBox" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-left">
+                    <p class="text-xs font-bold uppercase tracking-wider text-emerald-800 mb-1">📌 Informacja od organizatora:</p>
+                    <p id="viewerNoteText" class="text-sm text-emerald-950 leading-relaxed"></p>
+                </div>
+
+                <p class="text-xs text-stone-400">
+                    Zrób zrzut ekranu lub zapisz ten link, aby nie zapomnieć!
+                </p>
+            </div>
+
+            <!-- Stopka karty uczestnika -->
+            <div class="pt-6 border-t border-stone-100">
+                <button type="button" onclick="switchToOrganizer()" class="text-xs font-medium text-stone-500 hover:text-red-700 transition inline-flex items-center gap-1">
+                    <span>✨ Utwórz własne losowanie dla swojej rodziny lub znajomych</span>
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="mt-8 text-center text-xs text-stone-400">
+        Działa w 100% w Twojej przeglądarce • Żadne imiona nie są zapisywane na serwerze
+    </footer>
+
+    <script>
+        // ==========================================
+        // STAN APLIKACJI
+        // ==========================================
+        let participants = [];
+        let exclusions = []; // Tablica obiektów: { from: string, to: string }
+
+        // ==========================================
+        // KODOWANIE UTF-8 <-> BASE64 (DLA POLSKICH ZNAKÓW)
+        // ==========================================
+        function encodePayload(obj) {
+            const jsonStr = JSON.stringify(obj);
+            const bytes = new TextEncoder().encode(jsonStr);
+            let binString = "";
+            for (let i = 0; i < bytes.length; i++) {
+                binString += String.fromCharCode(bytes[i]);
+            }
+            // Zamiana na URL-safe Base64
+            return btoa(binString).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function decodePayload(base64Url) {
+            try {
+                let base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+                while (base64.length % 4) {
+                    base64 += '=';
+                }
+                const binString = atob(base64);
+                const bytes = new Uint8Array(binString.length);
+                for (let i = 0; i < binString.length; i++) {
+                    bytes[i] = binString.charCodeAt(i);
+                }
+                const jsonStr = new TextDecoder().decode(bytes);
+                return JSON.parse(jsonStr);
+            } catch (e) {
+                console.error("Błąd dekodowania linku:", e);
+                return null;
+            }
+        }
+
+        // ==========================================
+        // POWIADOMIENIA (TOAST ZAMIAST ALERT)
+        // ==========================================
+        let toastTimeout;
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toastMessage');
+            const icon = document.getElementById('toastIcon');
+            const text = document.getElementById('toastText');
+
+            toast.className = 'fixed top-5 left-1/2 transform -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-lg font-medium text-sm transition-all duration-300 flex items-center gap-2 max-w-[90vw]';
+            
+            if (type === 'error') {
+                toast.classList.add('bg-red-700', 'text-white');
+                icon.textContent = '⚠️';
+            } else if (type === 'success') {
+                toast.classList.add('bg-emerald-800', 'text-white');
+                icon.textContent = '✅';
+            } else {
+                toast.classList.add('bg-stone-800', 'text-white');
+                icon.textContent = 'ℹ️';
+            }
+
+            text.textContent = message;
+            toast.classList.remove('hidden');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3500);
+        }
+
+        // ==========================================
+        // ZARZĄDZANIE UCZESTNIKAMI I WYKLUCZENIAMI
+        // ==========================================
+        function addParticipant() {
+            const input = document.getElementById('newParticipantInput');
+            const name = input.value.trim();
+            
+            if (!name) return;
+            if (participants.some(p => p.toLowerCase() === name.toLowerCase())) {
+                showToast(`Osoba "${name}" jest już na liście!`, 'error');
+                return;
+            }
+
+            participants.push(name);
+            input.value = '';
+            input.focus();
+            hideGeneratedSection();
+            renderParticipants();
+        }
+
+        function toggleBulkModal() {
+            const area = document.getElementById('bulkAddArea');
+            area.classList.toggle('hidden');
+        }
+
+        function processBulkAdd() {
+            const raw = document.getElementById('bulkInput').value;
+            const names = raw.split(/[\n,;]+/).map(n => n.trim()).filter(n => n.length > 0);
+            
+            let addedCount = 0;
+            names.forEach(name => {
+                if (!participants.some(p => p.toLowerCase() === name.toLowerCase())) {
+                    participants.push(name);
+                    addedCount++;
+                }
+            });
+
+            document.getElementById('bulkInput').value = '';
+            toggleBulkModal();
+            hideGeneratedSection();
+            renderParticipants();
+            
+            if (addedCount > 0) {
+                showToast(`Dodano ${addedCount} osób do listy.`, 'success');
+            }
+        }
+
+        function removeParticipant(index) {
+            const removedName = participants[index];
+            participants.splice(index, 1);
+            // Usuń powiązane wykluczenia
+            exclusions = exclusions.filter(ex => ex.from !== removedName && ex.to !== removedName);
+            hideGeneratedSection();
+            renderParticipants();
+        }
+
+        function renderParticipants() {
+            const container = document.getElementById('participantsList');
+            const countBadge = document.getElementById('participantCount');
+            countBadge.textContent = `${participants.length} ${participants.length === 1 ? 'osoba' : (participants.length >= 2 && participants.length <= 4 ? 'osoby' : 'osób')}`;
+
+            if (participants.length === 0) {
+                container.innerHTML = '<span class="text-xs text-stone-400 italic py-1">Dodaj minimum 3 osoby, aby rozpocząć losowanie...</span>';
+            } else {
+                container.innerHTML = participants.map((name, idx) => `
+                    <span class="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-950 text-sm font-medium px-3 py-1.5 rounded-xl">
+                        <span>${escapeHtml(name)}</span>
+                        <button type="button" onclick="removeParticipant(${idx})" class="text-emerald-600 hover:text-red-600 font-bold ml-1 focus:outline-none" title="Usuń">×</button>
+                    </span>
+                `).join('');
+            }
+
+            updateExclusionDropdowns();
+            renderExclusions();
+        }
+
+        function updateExclusionDropdowns() {
+            const fromSelect = document.getElementById('exclFrom');
+            const toSelect = document.getElementById('exclTo');
+            
+            const optionsHtml = '<option value="">Wybierz osobę...</option>' + 
+                participants.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+            
+            fromSelect.innerHTML = optionsHtml;
+            toSelect.innerHTML = optionsHtml;
+        }
+
+        function addExclusion() {
+            const from = document.getElementById('exclFrom').value;
+            const to = document.getElementById('exclTo').value;
+            const mutual = document.getElementById('exclMutual').checked;
+
+            if (!from || !to) {
+                showToast('Wybierz obie osoby, aby dodać wykluczenie.', 'error');
+                return;
+            }
+            if (from === to) {
+                showToast('Nikt i tak nie może wylosować samego siebie!', 'info');
+                return;
+            }
+
+            addSingleExclusionRule(from, to);
+            if (mutual) {
+                addSingleExclusionRule(to, from);
+            }
+
+            hideGeneratedSection();
+            renderExclusions();
+        }
+
+        function addSingleExclusionRule(from, to) {
+            const exists = exclusions.some(e => e.from === from && e.to === to);
+            if (!exists) {
+                exclusions.push({ from, to });
+            }
+        }
+
+        function removeExclusion(index) {
+            exclusions.splice(index, 1);
+            hideGeneratedSection();
+            renderExclusions();
+        }
+
+        function renderExclusions() {
+            const container = document.getElementById('exclusionsList');
+            if (exclusions.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+
+            container.innerHTML = exclusions.map((ex, idx) => `
+                <div class="flex items-center justify-between bg-red-50/70 border border-red-100 text-xs text-red-900 px-3 py-2 rounded-xl">
+                    <span>🚫 <strong>${escapeHtml(ex.from)}</strong> nie wylosuje osoby <strong>${escapeHtml(ex.to)}</strong></span>
+                    <button type="button" onclick="removeExclusion(${idx})" class="text-red-500 hover:text-red-800 font-bold px-1.5">Usuń</button>
+                </div>
+            `).join('');
+        }
+
+        function hideGeneratedSection() {
+            document.getElementById('generatedLinksSection').classList.add('hidden');
+        }
+
+        // ==========================================
+        // ALGORYTM LOSOWANIA Z UWZGLĘDNIENIEM WYKLUCZEŃ
+        // ==========================================
+        function solveSecretSanta(names, exclusionRules) {
+            const n = names.length;
+            // Budujemy mapę dozwolonych odbiorców dla każdego uczestnika
+            const allowedReceivers = {};
+            for (const giver of names) {
+                allowedReceivers[giver] = names.filter(receiver => {
+                    if (giver === receiver) return false;
+                    const isExcluded = exclusionRules.some(r => r.from === giver && r.to === receiver);
+                    return !isExcluded;
+                });
+                // Szybkie sprawdzenie: jeśli ktoś nie ma nikogo do wylosowania
+                if (allowedReceivers[giver].length === 0) return null;
+            }
+
+            // Sortujemy darczyńców od tych z najmniejszą liczbą opcji (heurystyka MRV - przyspiesza backtracking)
+            const sortedGivers = [...names].sort((a, b) => allowedReceivers[a].length - allowedReceivers[b].length);
+            
+            const usedReceivers = new Set();
+            const assignment = {};
+
+            function backtrack(index) {
+                if (index === n) {
+                    return true; // Wszyscy przydzieleni!
+                }
+
+                const giver = sortedGivers[index];
+                // Losowa kolejność kandydatów dla pełnej losowości wyniku
+                const candidates = shuffleArray([...allowedReceivers[giver]]);
+
+                for (const receiver of candidates) {
+                    if (!usedReceivers.has(receiver)) {
+                        usedReceivers.add(receiver);
+                        assignment[giver] = receiver;
+
+                        if (backtrack(index + 1)) {
+                            return true;
+                        }
+
+                        // Cofnięcie ruchu (backtrack)
+                        usedReceivers.delete(receiver);
+                        delete assignment[giver];
+                    }
+                }
+                return false;
+            }
+
+            const success = backtrack(0);
+            return success ? assignment : null;
+        }
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // ==========================================
+        // GENEROWANIE LINKÓW DLA ORGANIZATORA
+        // ==========================================
+        function generateLinks() {
+            if (participants.length < 3) {
+                showToast('Dodaj przynajmniej 3 osoby, aby losowanie miało sens!', 'error');
+                return;
+            }
+
+            const assignment = solveSecretSanta(participants, exclusions);
+
+            if (!assignment) {
+                showToast('Nie udało się wylosować par! Zbyt wiele wykluczeń blokuje rozwiązanie. Usuń część reguł.', 'error');
+                return;
+            }
+
+            const note = document.getElementById('eventNote').value.trim();
+            const baseUrl = window.location.href.split('#')[0];
+            const container = document.getElementById('linksContainer');
+            container.innerHTML = '';
+
+            participants.forEach((giver, index) => {
+                const receiver = assignment[giver];
+                const payload = {
+                    g: giver,      // giver (uczestnik)
+                    r: receiver,   // receiver (wylosowana osoba)
+                    n: note        // note (budżet/zasady)
+                };
+
+                const encoded = encodePayload(payload);
+                const personalUrl = `${baseUrl}#los=${encoded}`;
+
+                const row = document.createElement('div');
+                row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-stone-50 border border-stone-200 p-3.5 rounded-2xl';
+                
+                row.innerHTML = `
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-full bg-red-100 text-red-800 font-bold text-xs flex items-center justify-center shrink-0">
+                            ${index + 1}
+                        </span>
+                        <div>
+                            <p class="font-bold text-stone-900 text-sm">${escapeHtml(giver)}</p>
+                            <p class="text-[11px] text-stone-400 font-mono truncate max-w-[180px] sm:max-w-[210px]">...#los=${encoded.substring(0, 14)}...</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 self-end sm:self-center">
+                        <button type="button" onclick="copyText('${escapeJs(personalUrl)}', 'Skopiowano link dla: ${escapeJs(giver)}!')" 
+                            class="bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 font-semibold text-xs px-3 py-2 rounded-xl transition shadow-sm">
+                            🔗 Kopiuj link
+                        </button>
+                        <button type="button" onclick="copyInviteMessage('${escapeJs(giver)}', '${escapeJs(personalUrl)}')" 
+                            class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs px-3 py-2 rounded-xl transition shadow-sm" title="Kopiuje gotową wiadomość z linkiem">
+                            💬 Wiadomość
+                        </button>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+
+            const section = document.getElementById('generatedLinksSection');
+            section.classList.remove('hidden');
+            section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            showToast('Pary wylosowane! Możesz teraz rozesłać linki.', 'success');
+        }
+
+        function copyInviteMessage(name, url) {
+            const msg = `Cześć ${name}! 🎄 Zapraszam do naszego świątecznego losowania prezentów. Kliknij w swój tajny link, aby sprawdzić, komu kupujesz prezent: ${url}`;
+            copyText(msg, `Skopiowano gotową wiadomość dla: ${name}!`);
+        }
+
+        // Niezawodne kopiowanie do schowka (działa również w iframe)
+        function copyText(text, successMsg) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            textArea.style.left = "-9999px";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg, 'success');
+            } catch (err) {
+                showToast('Nie udało się skopiować automatycznie.', 'error');
+            }
+            document.body.removeChild(textArea);
+        }
+
+        // ==========================================
+        // TRYB UCZESTNIKA I ROUTING HASH URL
+        // ==========================================
+        let currentParticipantData = null;
+
+        function checkUrlHash() {
+            const hash = window.location.hash;
+            if (hash && hash.startsWith('#los=')) {
+                const token = hash.substring(5);
+                const data = decodePayload(token);
+
+                if (data && data.g && data.r) {
+                    currentParticipantData = data;
+                    showParticipantView(data);
+                    return;
+                } else {
+                    showToast('Link jest nieprawidłowy lub uszkodzony.', 'error');
+                }
+            }
+            showOrganizerView();
+        }
+
+        function showParticipantView(data) {
+            document.getElementById('organizerView').classList.add('hidden');
+            document.getElementById('participantView').classList.remove('hidden');
+            
+            // Reset stanu odkrycia przy zmianie linku
+            document.getElementById('mysteryBoxState').classList.remove('hidden');
+            document.getElementById('revealedState').classList.add('hidden');
+
+            document.getElementById('viewerName').textContent = data.g;
+        }
+
+        function revealTarget() {
+            if (!currentParticipantData) return;
+
+            document.getElementById('mysteryBoxState').classList.add('hidden');
+            document.getElementById('revealedState').classList.remove('hidden');
+
+            document.getElementById('targetPersonName').textContent = currentParticipantData.r;
+
+            const noteBox = document.getElementById('viewerNoteBox');
+            const noteText = document.getElementById('viewerNoteText');
+            if (currentParticipantData.n && currentParticipantData.n.trim() !== '') {
+                noteText.textContent = currentParticipantData.n;
+                noteBox.classList.remove('hidden');
+            } else {
+                noteBox.classList.add('hidden');
+            }
+        }
+
+        function showOrganizerView() {
+            document.getElementById('participantView').classList.add('hidden');
+            document.getElementById('organizerView').classList.remove('hidden');
+        }
+
+        function switchToOrganizer() {
+            // Czyścimy hash z paska adresu bez przeładowania strony
+            history.pushState("", document.title, window.location.pathname + window.location.search);
+            currentParticipantData = null;
+            showOrganizerView();
+        }
+
+        // Pomocnicze zabezpieczenie XSS
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function escapeJs(str) {
+            return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"');
+        }
+
+        // Nasłuchiwanie zmian w URL oraz start aplikacji
+        window.addEventListener('hashchange', checkUrlHash);
+        window.addEventListener('DOMContentLoaded', () => {
+            renderParticipants();
+            checkUrlHash();
+        });
+    </script>
+</body>
+</html>
