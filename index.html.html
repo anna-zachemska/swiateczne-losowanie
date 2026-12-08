@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Świąteczne Losowanie Prezentów 🎄</title>
+    <title>Świąteczne Losowanie i Listy Życzeń 🎄</title>
     <script src="https://cdn.tailwindcss.com"></script>
+	
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
     <style>
         body {
@@ -27,59 +28,271 @@
             animation: pulse-gift 2s infinite ease-in-out;
         }
         @keyframes reveal-pop {
-            0% { opacity: 0; transform: scale(0.8) translateY(15px); }
-            70% { opacity: 1; transform: scale(1.05) translateY(-3px); }
+            0% { opacity: 0; transform: scale(0.85) translateY(15px); }
+            70% { opacity: 1; transform: scale(1.03) translateY(-2px); }
             100% { opacity: 1; transform: scale(1) translateY(0); }
         }
         .animate-reveal {
             animation: reveal-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
         }
+        @keyframes confetti-fall {
+            0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+        }
+        .confetti-piece {
+            position: fixed;
+            top: -10px;
+            z-index: 100;
+            pointer-events: none;
+            animation: confetti-fall linear forwards;
+        }
     </style>
 </head>
-<body class="min-h-screen flex flex-col items-center justify-between py-6 px-4 sm:px-6">
+<body class="min-h-screen flex flex-col items-center justify-between pb-10">
+
+    <!-- Pasek statusu synchronizacji w chmurze -->
+    <div id="cloudStatusBanner" class="w-full bg-amber-100 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs flex flex-wrap items-center justify-center gap-2 text-center">
+        <span id="cloudStatusDot" class="inline-block w-2 h-2 rounded-full bg-amber-500"></span>
+        <span id="cloudStatusText">Tryb podglądu (zapis lokalny). Aby zsynchronizować listy między telefonami, wklej konfigurację Firebase w pliku index.html.</span>
+        <button type="button" onclick="toggleFirebaseHelpModal()" class="underline font-semibold hover:text-red-700 ml-1">
+            Jak podłączyć bazę?
+        </button>
+    </div>
+
+    <!-- Komunikat powiadomienia (Toast) -->
+    <div id="toastMessage" class="hidden fixed top-12 left-1/2 transform -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-xl font-medium text-sm transition-all duration-300 flex items-center gap-2 max-w-[92vw]">
+        <span id="toastIcon"></span>
+        <span id="toastText"></span>
+    </div>
 
     <!-- Główny kontener aplikacji -->
-    <main class="w-full max-w-xl my-auto">
+    <main class="w-full max-w-2xl px-4 sm:px-6 mt-6">
         
-        <!-- Nagłówek wspólny -->
+        <!-- Nagłówek -->
         <header class="text-center mb-6">
             <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-red-100 text-red-700 text-3xl mb-3 shadow-sm border border-red-200">
                 🎄
             </div>
             <h1 class="font-festive text-3xl sm:text-4xl font-bold text-red-800 tracking-tight">
-                Świąteczne Losowanie
+                Świąteczny Pomocnik Mikołaja
             </h1>
             <p class="text-stone-600 text-sm sm:text-base mt-1">
-                Tajny Mikołaj bez rejestracji i bez psucia niespodzianki
+                Tajne losowanie prezentów i wspólne listy życzeń dla całej rodziny
             </p>
         </header>
 
-        <!-- Komunikat błędu / powiadomienia (zamiast alert) -->
-        <div id="toastMessage" class="hidden fixed top-5 left-1/2 transform -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-lg font-medium text-sm transition-all duration-300 flex items-center gap-2 max-w-[90vw]">
-            <span id="toastIcon"></span>
-            <span id="toastText"></span>
-        </div>
+        <!-- Pasek nawigacji (Zakładki) -->
+        <nav class="bg-white/90 backdrop-blur p-1.5 rounded-2xl shadow-sm border border-stone-200/80 grid grid-cols-3 gap-1.5 mb-6">
+            <button type="button" id="tabBtnMyDraw" onclick="switchTab('myDraw')" 
+                class="py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 bg-red-700 text-white shadow-sm">
+                <span>🎁</span>
+                <span>Mój Los</span>
+            </button>
+            <button type="button" id="tabBtnWishlists" onclick="switchTab('wishlists')" 
+                class="py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 text-stone-600 hover:bg-stone-100">
+                <span>📜</span>
+                <span>Listy Życzeń</span>
+            </button>
+            <button type="button" id="tabBtnOrganizer" onclick="switchTab('organizer')" 
+                class="py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 text-stone-600 hover:bg-stone-100">
+                <span>⚙️</span>
+                <span>Organizator</span>
+            </button>
+        </nav>
 
-        <!-- ========================================== -->
-        <!-- WIDOK 1: TRYB ORGANIZATORA                 -->
-        <!-- ========================================== -->
-        <section id="organizerView" class="bg-white rounded-3xl shadow-xl border border-stone-200/80 p-6 sm:p-8 space-y-6">
+        <!-- ========================================================== -->
+        <!-- ZAKŁADKA 1: MÓJ LOS + LISTA WYBRANEJ OSOBY + MÓJ LIST      -->
+        <!-- ========================================================== -->
+        <section id="viewMyDraw" class="space-y-6">
             
+            <!-- Karta 1A: Wynik losowania (jeśli otwarto z linku ?p= lub #los=) -->
+            <div id="drawCardWithLink" class="hidden bg-white rounded-3xl shadow-xl border border-stone-200/80 p-6 sm:p-8 text-center">
+                
+                <!-- Przed odkryciem -->
+                <div id="mysteryBoxState" class="space-y-5 py-3">
+                    <div class="inline-block text-6xl sm:text-7xl animate-gift select-none">🎁</div>
+                    <div class="space-y-2">
+                        <p class="text-xs uppercase tracking-widest font-bold text-emerald-700">Tajne losowanie świąteczne</p>
+                        <h2 class="font-festive text-2xl sm:text-3xl font-bold text-stone-900">
+                            Cześć, <span id="viewerName" class="text-red-700">Uczestniku</span>!
+                        </h2>
+                        <p class="text-stone-600 text-sm max-w-md mx-auto">
+                            Upewnij się, że nikt nie patrzy Ci przez ramię, i kliknij przycisk poniżej, aby sprawdzić komu kupujesz prezent.
+                        </p>
+                    </div>
+                    <button type="button" onclick="revealTarget()" 
+                        class="w-full sm:w-auto bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 active:scale-95 text-white font-bold py-4 px-8 rounded-2xl shadow-lg shadow-emerald-700/25 text-base transition inline-flex items-center justify-center gap-2">
+                        <span>Odkryj swój los 🎁</span>
+                    </button>
+                </div>
+
+                <!-- Po odkryciu -->
+                <div id="revealedState" class="hidden space-y-6 animate-reveal">
+                    <div class="text-3xl">🎅✨🎄</div>
+                    <div class="space-y-1">
+                        <p class="text-sm font-medium text-stone-500">W tym roku kupujesz prezent dla:</p>
+                        <div class="my-3 py-5 px-4 bg-gradient-to-b from-red-50 to-amber-50/70 border-2 border-dashed border-red-300 rounded-2xl shadow-inner">
+                            <span id="targetPersonName" class="font-festive text-3xl sm:text-4xl font-bold text-red-700 break-words">
+                                Imię
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Informacja o budżecie od organizatora -->
+                    <div id="viewerNoteBox" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 text-left">
+                        <p class="text-xs font-bold uppercase tracking-wider text-amber-900 mb-1">📌 Zasady i budżet:</p>
+                        <p id="viewerNoteText" class="text-sm text-amber-950 leading-relaxed"></p>
+                    </div>
+
+                    <!-- Automatyczny podgląd listy życzeń wylosowanej osoby -->
+                    <div class="pt-4 border-t border-stone-100 text-left">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="font-bold text-emerald-950 text-base flex items-center gap-2">
+                                <span>📜 List do Mikołaja osoby: <span id="targetWishlistOwner" class="text-red-700"></span></span>
+                            </h3>
+                            <span class="text-[11px] bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full font-medium">Na żywo</span>
+                        </div>
+                        <div id="targetWishlistContainer" class="space-y-2.5">
+                            <!-- Tutaj załadują się życzenia wylosowanej osoby -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Karta 1B: Ekran powitalny gdy wejście jest bez linku losowania -->
+            <div id="drawCardNoLink" class="bg-white rounded-3xl shadow-lg border border-stone-200/80 p-6 sm:p-8 text-center space-y-4">
+                <div class="text-4xl">✉️</div>
+                <h2 class="font-festive text-2xl font-bold text-stone-900">Masz swój indywidualny link z losowania?</h2>
+                <p class="text-sm text-stone-600 max-w-md mx-auto leading-relaxed">
+                    Aby sprawdzić, komu kupujesz prezent, otwórz link otrzymany od organizatora (np. na Messengerze lub w SMS-ie). 
+                </p>
+                <div class="pt-2 flex flex-wrap justify-center gap-3">
+                    <button type="button" onclick="switchTab('wishlists')" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition shadow-sm">
+                        📜 Przejdź do List Życzeń
+                    </button>
+                    <button type="button" onclick="switchTab('organizer')" class="bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold px-5 py-2.5 rounded-xl text-sm transition">
+                        ⚙️ Zrób nowe losowanie
+                    </button>
+                </div>
+            </div>
+
+            <!-- Karta 1C: Sekcja "Twój list do Mikołaja" (szybka edycja własnej listy) -->
+            <div class="bg-white rounded-3xl shadow-lg border border-stone-200/80 p-6 sm:p-8 space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-4">
+                    <div>
+                        <h2 class="font-festive text-2xl font-bold text-emerald-950 flex items-center gap-2">
+                            <span>✍️ Twój list do Mikołaja</span>
+                        </h2>
+                        <p class="text-xs text-stone-500 mt-0.5">Wpisz pomysły na prezenty, rozmiary lub linki, żeby ułatwić zadanie swojemu Mikołajowi.</p>
+                    </div>
+                    <div class="shrink-0">
+                        <select id="myIdentitySelect" onchange="handleIdentityChange(this.value)" 
+                            class="w-full sm:w-auto rounded-xl border border-emerald-300 bg-emerald-50/70 text-emerald-950 font-semibold px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                            <option value="">-- Wybierz swoje imię --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Formularz dodawania/edycji życzenia (widoczny po wybraniu siebie) -->
+                <div id="myWishlistEditor" class="hidden space-y-4">
+                    <form id="wishForm" onsubmit="saveWishItem(event)" class="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-3">
+                        <input type="hidden" id="editingWishId" value="">
+                        <div class="flex items-center justify-between">
+                            <span id="wishFormTitle" class="text-xs font-bold uppercase tracking-wider text-emerald-800">➕ Dodaj nowy pomysł na prezent</span>
+                            <button type="button" id="cancelEditBtn" onclick="resetWishForm()" class="hidden text-xs text-red-600 hover:underline font-medium">Anuluj edycję</button>
+                        </div>
+                        
+                        <div>
+                            <input type="text" id="wishTitleInput" required placeholder="Co chciałbyś/chciałabyś dostać? (np. Ciepły szalik, Książka...)" 
+                                class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        </div>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input type="url" id="wishLinkInput" placeholder="Link do sklepu (opcjonalnie)" 
+                                class="sm:col-span-2 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                            <input type="text" id="wishPriceInput" placeholder="Cena (np. ok. 80 zł)" 
+                                class="sm:col-span-1 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        </div>
+
+                        <div class="flex justify-end">
+                            <button type="submit" id="saveWishSubmitBtn" 
+                                class="bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition shadow-sm">
+                                Zapisz na mojej liście 🎄
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Lista własnych życzeń -->
+                    <div id="myOwnWishesContainer" class="space-y-2.5">
+                        <!-- Renderowane dynamicznie -->
+                    </div>
+                </div>
+
+                <!-- Komunikat gdy nie wybrano jeszcze swojego imienia -->
+                <div id="myWishlistNoIdentity" class="text-center py-6 bg-stone-50 rounded-2xl border border-dashed border-stone-200">
+                    <p class="text-sm text-stone-500">Wybierz swoje imię z listy powyżej, aby zarządzać swoim listem do Mikołaja.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- ZAKŁADKA 2: WSPÓLNA TABLICA ŻYCZEŃ CAŁEJ RODZINY           -->
+        <!-- ========================================================== -->
+        <section id="viewWishlists" class="hidden space-y-6">
+            
+            <!-- Pasek wyboru "Kim jesteś?" na tablicy -->
+            <div class="bg-white rounded-3xl shadow-md border border-stone-200/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="font-bold text-stone-900 text-base">Przeglądasz jako:</h2>
+                    <p class="text-xs text-stone-500">Wybierz siebie, aby ukryć rezerwacje na Twojej liście (nie psujemy niespodzianki!).</p>
+                </div>
+                <select id="boardIdentitySelect" onchange="handleIdentityChange(this.value)" 
+                    class="rounded-xl border border-red-300 bg-red-50/60 text-red-950 font-semibold px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-600 shrink-0">
+                    <option value="">-- Wybierz swoje imię --</option>
+                </select>
+            </div>
+
+            <!-- Lista kart wszystkich członków rodziny -->
+            <div id="familyWishlistsGrid" class="space-y-4">
+                <!-- Tutaj renderują się karty każdej osoby z rodziny -->
+            </div>
+
+            <!-- Pusty stan jeśli brak uczestników w bazie -->
+            <div id="emptyFamilyState" class="hidden bg-white rounded-3xl shadow-md border border-stone-200 p-8 text-center space-y-3">
+                <div class="text-4xl">🦌</div>
+                <h3 class="font-festive text-xl font-bold text-stone-800">Lista uczestników jest jeszcze pusta</h3>
+                <p class="text-sm text-stone-600 max-w-md mx-auto">
+                    Przejdź do zakładki <strong>Organizator</strong>, dodaj członków rodziny i rozpocznij zabawę!
+                </p>
+                <button type="button" onclick="switchTab('organizer')" class="bg-red-700 hover:bg-red-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition">
+                    Dodaj uczestników
+                </button>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- ZAKŁADKA 3: PANEL ORGANIZATORA                             -->
+        <!-- ========================================================== -->
+        <section id="viewOrganizer" class="hidden bg-white rounded-3xl shadow-xl border border-stone-200/80 p-6 sm:p-8 space-y-6">
+            
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-xs text-emerald-950 leading-relaxed">
+                <strong>💡 Wskazówka dla organizatora:</strong> Dodani tutaj uczestnicy zapisują się automatycznie we wspólnej bazie list życzeń. Gdy wygenerujesz linki, wyślij każdemu jego indywidualny adres.
+            </div>
+
             <!-- Krok 1: Uczestnicy -->
             <div>
                 <div class="flex items-center justify-between mb-2">
                     <label class="block text-base font-bold text-emerald-900">
-                        1. Kto bierze udział? <span id="participantCount" class="text-xs font-normal bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full ml-1">0 osób</span>
+                        1. Członkowie rodziny / grupy <span id="participantCount" class="text-xs font-normal bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full ml-1">0 osób</span>
                     </label>
                     <button type="button" onclick="toggleBulkModal()" class="text-xs font-medium text-red-700 hover:text-red-800 underline">
                         Wklej całą listę
                     </button>
                 </div>
 
-                <!-- Dodawanie pojedyncze -->
                 <div class="flex gap-2">
                     <input type="text" id="newParticipantInput" placeholder="Wpisz imię (np. Babcia Zosia)..." 
-                        class="flex-1 rounded-xl border border-stone-300 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent transition"
+                        class="flex-1 rounded-xl border border-stone-300 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-600 transition"
                         onkeypress="if(event.key === 'Enter') addParticipant()">
                     <button type="button" onclick="addParticipant()" 
                         class="bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-semibold px-5 py-3 rounded-xl text-sm transition shadow-sm shrink-0">
@@ -87,7 +300,7 @@
                     </button>
                 </div>
 
-                <!-- Pole do wklejenia listy (domyślnie ukryte) -->
+                <!-- Pole do wklejenia listy -->
                 <div id="bulkAddArea" class="hidden mt-3 p-3 bg-stone-50 rounded-2xl border border-stone-200 space-y-2">
                     <p class="text-xs text-stone-600">Wpisz lub wklej imiona (każde w nowej linii lub oddzielone przecinkiem):</p>
                     <textarea id="bulkInput" rows="3" placeholder="Anna&#10;Marek&#10;Kasia&#10;Tomek" class="w-full rounded-xl border border-stone-300 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
@@ -105,13 +318,11 @@
 
             <hr class="border-stone-100">
 
-            <!-- Krok 2: Wykluczenia (Opcjonalne) -->
+            <!-- Krok 2: Wykluczenia -->
             <div>
-                <div class="flex items-center justify-between mb-2">
-                    <label class="block text-base font-bold text-emerald-900">
-                        2. Wykluczenia <span class="text-xs font-normal text-stone-500">(opcjonalnie)</span>
-                    </label>
-                </div>
+                <label class="block text-base font-bold text-emerald-900 mb-1">
+                    2. Wykluczenia <span class="text-xs font-normal text-stone-500">(opcjonalnie)</span>
+                </label>
                 <p class="text-xs text-stone-500 mb-3">Np. jeśli małżeństwa lub pary nie powinny losować siebie nawzajem.</p>
                 
                 <div class="grid grid-cols-1 sm:grid-cols-7 gap-2 items-center">
@@ -123,26 +334,25 @@
                         <option value="">Wybierz osobę...</option>
                     </select>
                 </div>
-                <div class="mt-2 flex items-center justify-between">
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <label class="inline-flex items-center gap-2 text-xs text-stone-600 cursor-pointer select-none">
                         <input type="checkbox" id="exclMutual" checked class="rounded text-red-600 focus:ring-red-500 w-4 h-4">
-                        <span>W obie strony (nikt z tej pary nie wylosuje drugiego)</span>
+                        <span>W obie strony (wzajemnie)</span>
                     </label>
                     <button type="button" onclick="addExclusion()" class="text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 px-3.5 py-2 rounded-xl transition">
                         + Dodaj regułę
                     </button>
                 </div>
 
-                <!-- Lista aktywnych wykluczeń -->
                 <div id="exclusionsList" class="mt-3 space-y-1.5"></div>
             </div>
 
             <hr class="border-stone-100">
 
-            <!-- Krok 3: Wiadomość / Budżet -->
+            <!-- Krok 3: Budżet / zasady -->
             <div>
                 <label for="eventNote" class="block text-base font-bold text-emerald-900 mb-1">
-                    3. Budżet lub zasady <span class="text-xs font-normal text-stone-500">(opcjonalnie)</span>
+                    3. Budżet i zasady <span class="text-xs font-normal text-stone-500">(opcjonalnie)</span>
                 </label>
                 <input type="text" id="eventNote" placeholder="Np. Budżet do 100 zł. Prezenty wręczamy w Wigilię!" 
                     class="w-full rounded-xl border border-stone-300 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-600">
@@ -159,17 +369,13 @@
             <!-- Sekcja wygenerowanych linków -->
             <div id="generatedLinksSection" class="hidden pt-4 border-t-2 border-dashed border-amber-300 space-y-4">
                 <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4">
-                    <h2 class="font-bold text-amber-900 text-base flex items-center gap-2">
-                        <span>✨ Gotowe! Rozdaj linki uczestnikom</span>
-                    </h2>
+                    <h2 class="font-bold text-amber-900 text-base">✨ Gotowe! Rozdaj linki uczestnikom</h2>
                     <p class="text-xs text-amber-800 mt-1 leading-relaxed">
-                        Wyniki są zaszyfrowane wewnątrz każdego linku. <strong>Nie widzisz, kto kogo wylosował</strong>, więc Ty też możesz bezpiecznie wziąć udział! Wyślij każdemu jego indywidualny link (np. na Messengerze, WhatsAppie lub SMS-em).
+                        Wyniki są zaszyfrowane wewnątrz każdego linku. <strong>Nie widzisz, kto kogo wylosował</strong>, więc Ty też możesz bezpiecznie wziąć udział! Po otwarciu linku uczestnik zobaczy swój cel oraz jego aktualną listę życzeń.
                     </p>
                 </div>
 
-                <div id="linksContainer" class="space-y-2.5">
-                    <!-- Tutaj pojawią się kafelki z linkami -->
-                </div>
+                <div id="linksContainer" class="space-y-2.5"></div>
 
                 <div class="text-center pt-2">
                     <button type="button" onclick="generateLinks()" class="text-xs text-stone-500 hover:text-red-700 underline">
@@ -179,81 +385,313 @@
             </div>
         </section>
 
-        <!-- ========================================== -->
-        <!-- WIDOK 2: TRYB UCZESTNIKA (Z HASH URL)      -->
-        <!-- ========================================== -->
-        <section id="participantView" class="hidden bg-white rounded-3xl shadow-xl border border-stone-200/80 p-6 sm:p-10 text-center space-y-6">
-            
-            <!-- Stan przed odkryciem -->
-            <div id="mysteryBoxState" class="space-y-6 py-4">
-                <div class="inline-block text-6xl sm:text-7xl animate-gift select-none">
-                    🎁
-                </div>
-                
-                <div class="space-y-2">
-                    <p class="text-xs uppercase tracking-widest font-bold text-emerald-700">Tajne losowanie świąteczne</p>
-                    <h2 class="font-festive text-2xl sm:text-3xl font-bold text-stone-900">
-                        Cześć, <span id="viewerName" class="text-red-700">Uczestniku</span>!
-                    </h2>
-                    <p class="text-stone-600 text-sm sm:text-base max-w-md mx-auto">
-                        Święty Mikołaj przydzielił już zadania. Upewnij się, że nikt nie patrzy Ci przez ramię, i kliknij poniżej!
-                    </p>
-                </div>
-
-                <button type="button" onclick="revealTarget()" 
-                    class="w-full sm:w-auto bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 active:scale-95 text-white font-bold py-4 px-8 rounded-2xl shadow-lg shadow-emerald-700/25 text-base sm:text-lg transition inline-flex items-center justify-center gap-2">
-                    <span>Odkryj swój los 🎁</span>
-                </button>
-            </div>
-
-            <!-- Stan po odkryciu wyniku -->
-            <div id="revealedState" class="hidden space-y-6 py-2 animate-reveal">
-                <div class="text-4xl">🎅✨🎄</div>
-                
-                <div class="space-y-1">
-                    <p class="text-sm font-medium text-stone-500">W tym roku kupujesz prezent dla:</p>
-                    <div class="my-4 py-6 px-4 bg-gradient-to-b from-red-50 to-amber-50/60 border-2 border-dashed border-red-300 rounded-2xl shadow-inner">
-                        <span id="targetPersonName" class="font-festive text-3xl sm:text-4xl font-bold text-red-700 break-words">
-                            Imię Osoby
-                        </span>
-                    </div>
-                </div>
-
-                <!-- Informacja od organizatora (jeśli podano) -->
-                <div id="viewerNoteBox" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-left">
-                    <p class="text-xs font-bold uppercase tracking-wider text-emerald-800 mb-1">📌 Informacja od organizatora:</p>
-                    <p id="viewerNoteText" class="text-sm text-emerald-950 leading-relaxed"></p>
-                </div>
-
-                <p class="text-xs text-stone-400">
-                    Zrób zrzut ekranu lub zapisz ten link, aby nie zapomnieć!
-                </p>
-            </div>
-
-            <!-- Stopka karty uczestnika -->
-            <div class="pt-6 border-t border-stone-100">
-                <button type="button" onclick="switchToOrganizer()" class="text-xs font-medium text-stone-500 hover:text-red-700 transition inline-flex items-center gap-1">
-                    <span>✨ Utwórz własne losowanie dla swojej rodziny lub znajomych</span>
-                </button>
-            </div>
-        </section>
-
     </main>
 
-    <footer class="mt-8 text-center text-xs text-stone-400">
-        Działa w 100% w Twojej przeglądarce • Żadne imiona nie są zapisywane na serwerze
-    </footer>
+    <!-- Modal z instrukcją konfiguracji Firebase -->
+    <div id="firebaseHelpModal" class="hidden fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                <h3 class="font-festive text-2xl font-bold text-red-800">🔥 Jak podłączyć darmową bazę Firebase?</h3>
+                <button type="button" onclick="toggleFirebaseHelpModal()" class="text-stone-400 hover:text-stone-700 text-2xl font-bold leading-none">&times;</button>
+            </div>
+            <ol class="text-xs sm:text-sm text-stone-700 space-y-2.5 list-decimal list-inside leading-relaxed">
+                <li>Wejdź na <strong>console.firebase.google.com</strong> i kliknij <em>Utwórz projekt</em> (darmowy plan Spark).</li>
+                <li>W menu po lewej wybierz <strong>Build &rarr; Firestore Database</strong>, kliknij <em>Create database</em> i wybierz tryb <strong>Start in test mode</strong> (tryb testowy).</li>
+                <li>Wejdź w <strong>Project Settings</strong> (ikona koła zębatego) &rarr; w sekcji <em>Your apps</em> kliknij ikonę <strong>&lt;/&gt; (Web)</strong> i zarejestruj aplikację.</li>
+                <li>Skopiuj obiekt <code class="bg-stone-100 px-1.5 py-0.5 rounded text-red-700">firebaseConfig</code> i wklej go na górze skryptu w swoim pliku <code class="bg-stone-100 px-1.5 py-0.5 rounded">index.html</code> na GitHub Pages.</li>
+            </ol>
+            <div class="bg-stone-900 text-emerald-300 p-3 rounded-xl text-[11px] font-mono overflow-x-auto">
+const firebaseConfig = {<br>
+&nbsp;&nbsp;apiKey: "AIzaSy...",<br>
+&nbsp;&nbsp;authDomain: "twoj-projekt.firebaseapp.com",<br>
+&nbsp;&nbsp;projectId: "twoj-projekt",<br>
+&nbsp;&nbsp;storageBucket: "twoj-projekt.appspot.com",<br>
+&nbsp;&nbsp;messagingSenderId: "123456789",<br>
+&nbsp;&nbsp;appId: "1:123456789:web:abcdef"<br>
+};
+            </div>
+            <div class="pt-2 text-right">
+                <button type="button" onclick="toggleFirebaseHelpModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm">
+                    Rozumiem
+                </button>
+            </div>
+        </div>
+    </div>
 
-    <script>
-        // ==========================================
-        // STAN APLIKACJI
-        // ==========================================
-        let participants = [];
-        let exclusions = []; // Tablica obiektów: { from: string, to: string }
+    <!-- ========================================================== -->
+    <!-- LOGIKA APLIKACJI + MODULARNY FIREBASE FIRESTORE SDK v11    -->
+    <!-- ========================================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { 
+            getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, 
+            collection, onSnapshot, query, orderBy, arrayUnion, arrayRemove 
+        } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
-        // ==========================================
-        // KODOWANIE UTF-8 <-> BASE64 (DLA POLSKICH ZNAKÓW)
-        // ==========================================
+        // =========================================================================
+        // 1. KONFIGURACJA FIREBASE (WKLEJ TUTAJ SWOJE DANE Z KONSOLI FIREBASE)
+        // ========================================================================
+
+  // Your web app's Firebase configuration
+  const firebaseConfig = {
+    apiKey: "AIzaSyDx028LXqPbi4IF_-tEq4Nk7qqcXNQZ_lE",
+    authDomain: "swiateczne-losowanie-cff82.firebaseapp.com",
+    projectId: "swiateczne-losowanie-cff82",
+    storageBucket: "swiateczne-losowanie-cff82.firebasestorage.app",
+    messagingSenderId: "77526570833",
+    appId: "1:77526570833:web:0a54b69bc60b7961702570"
+  };
+
+        // Nazwa kolekcji/dokumentu głównego w Firestore (możesz zmienić np. na 'swieta_2026')
+        const FAMILY_DOC_ID = "rodzinne_swieta_v1";
+
+        // Sprawdzenie, czy użytkownik uzupełnił konfigurację Firebase
+        const isFirebaseConfigured = firebaseConfig.apiKey && 
+                                     !firebaseConfig.apiKey.includes("TUTAJ_WKLEJ") &&
+                                     firebaseConfig.projectId && 
+                                     !firebaseConfig.projectId.includes("TUTAJ_WKLEJ");
+
+        // =========================================================================
+        // 2. GLOBALNY STAN APLIKACJI
+        // =========================================================================
+        let db = null;
+        let useCloud = false;
+
+        let state = {
+            participants: [],      // Lista imion ['Anna', 'Marek', ...]
+            exclusions: [],        // [{ from: 'Anna', to: 'Marek' }]
+            eventNote: "",         // Budżet i zasady
+            wishes: [],            // [{ id, owner, title, link, price, reservedBy, createdAt }]
+            currentUser: "",       // Aktualnie wybrane imię ("Kim jesteś?")
+            drawPayload: null      // Odszyfrowane dane z linku { g, r, n }
+        };
+
+        // Domyślne przykładowe dane w trybie lokalnym (gdy baza jest jeszcze pusta)
+        const DEMO_LOCAL_KEY = "secret_santa_cloud_demo_v1";
+
+        // =========================================================================
+        // 3. INICJALIZACJA BAZY DANYCH (FIREBASE LUB TRYB LOKALNY FALLBACK)
+        // =========================================================================
+        async function initDatabase() {
+            const banner = document.getElementById('cloudStatusBanner');
+            const dot = document.getElementById('cloudStatusDot');
+            const statusText = document.getElementById('cloudStatusText');
+
+            if (isFirebaseConfigured) {
+                try {
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    useCloud = true;
+
+                    // Aktualizacja paska statusu na zielony
+                    banner.className = "w-full bg-emerald-900 text-emerald-50 px-4 py-2 text-xs flex flex-wrap items-center justify-center gap-2 text-center";
+                    dot.className = "inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+                    statusText.textContent = "Połączono z chmurą Firebase • Listy życzeń synchronizują się na żywo między telefonami!";
+
+                    // Nasłuchiwanie zmian dokumentu głównego (uczestnicy, notatka)
+                    const metaRef = doc(db, "secret_santa", FAMILY_DOC_ID);
+                    onSnapshot(metaRef, (snap) => {
+                        if (snap.exists()) {
+                            const data = snap.data();
+                            state.participants = data.participants || [];
+                            state.eventNote = data.eventNote || "";
+                            const noteInput = document.getElementById('eventNote');
+                            if (noteInput && !noteInput.value && state.eventNote) {
+                                noteInput.value = state.eventNote;
+                            }
+                            renderAllViews();
+                        }
+                    }, (err) => {
+                        console.error("Błąd odczytu Firestore:", err);
+                        showToast("Błąd połączenia z bazą Firebase. Sprawdź reguły Firestore.", "error");
+                    });
+
+                    // Nasłuchiwanie kolekcji życzeń na żywo
+                    const wishesCol = collection(db, "secret_santa", FAMILY_DOC_ID, "wishes");
+                    onSnapshot(wishesCol, (snapshot) => {
+                        const loadedWishes = [];
+                        snapshot.forEach((docSnap) => {
+                            loadedWishes.push({ id: docSnap.id, ...docSnap.data() });
+                        });
+                        // Sortowanie od najnowszych
+                        loadedWishes.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                        state.wishes = loadedWishes;
+                        renderAllViews();
+                    });
+
+                } catch (error) {
+                    console.error("Nie udało się zainicjować Firebase:", error);
+                    fallbackToLocalStorage("Błąd inicjalizacji Firebase – przełączono na tryb lokalny.");
+                }
+            } else {
+                fallbackToLocalStorage();
+            }
+        }
+
+        function fallbackToLocalStorage(customMsg) {
+            useCloud = false;
+            if (customMsg) {
+                document.getElementById('cloudStatusText').textContent = customMsg;
+            }
+            const saved = localStorage.getItem(DEMO_LOCAL_KEY);
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    state.participants = parsed.participants || [];
+                    state.eventNote = parsed.eventNote || "";
+                    state.wishes = parsed.wishes || [];
+                } catch (e) {}
+            }
+            renderAllViews();
+        }
+
+        function persistLocalState() {
+            if (!useCloud) {
+                localStorage.setItem(DEMO_LOCAL_KEY, JSON.stringify({
+                    participants: state.participants,
+                    eventNote: state.eventNote,
+                    wishes: state.wishes
+                }));
+                renderAllViews();
+            }
+        }
+
+        // =========================================================================
+        // 4. OPERACJE ZAPISU DO BAZY (CHMURA / LOCALSTORAGE)
+        // =========================================================================
+        async function syncParticipantsToDb() {
+            const noteVal = document.getElementById('eventNote').value.trim();
+            state.eventNote = noteVal;
+
+            if (useCloud && db) {
+                try {
+                    const metaRef = doc(db, "secret_santa", FAMILY_DOC_ID);
+                    await setDoc(metaRef, {
+                        participants: state.participants,
+                        eventNote: state.eventNote,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                } catch (e) {
+                    console.error(e);
+                    showToast("Nie udało się zapisać listy uczestników w chmurze.", "error");
+                }
+            } else {
+                persistLocalState();
+            }
+        }
+
+        window.saveWishItem = async function(event) {
+            event.preventDefault();
+            if (!state.currentUser) {
+                showToast("Najpierw wybierz swoje imię z listy!", "error");
+                return;
+            }
+
+            const title = document.getElementById('wishTitleInput').value.trim();
+            let link = document.getElementById('wishLinkInput').value.trim();
+            const price = document.getElementById('wishPriceInput').value.trim();
+            const editingId = document.getElementById('editingWishId').value;
+
+            if (!title) return;
+            if (link && !/^https?:\/\//i.test(link)) {
+                link = 'https://' + link;
+            }
+
+            const wishId = editingId || ('wish_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7));
+
+            if (useCloud && db) {
+                try {
+                    const wishRef = doc(db, "secret_santa", FAMILY_DOC_ID, "wishes", wishId);
+                    if (editingId) {
+                        await updateDoc(wishRef, { title, link, price });
+                        showToast("Zaktualizowano pomysł na prezent!", "success");
+                    } else {
+                        await setDoc(wishRef, {
+                            owner: state.currentUser,
+                            title,
+                            link,
+                            price,
+                            reservedBy: null,
+                            createdAt: Date.now()
+                        });
+                        showToast("Dodano prezent do Twojego listu do Mikołaja!", "success");
+                    }
+                } catch (e) {
+                    console.error(e);
+                    showToast("Błąd zapisu życzenia w bazie.", "error");
+                }
+            } else {
+                if (editingId) {
+                    const idx = state.wishes.findIndex(w => w.id === editingId);
+                    if (idx !== -1) {
+                        state.wishes[idx] = { ...state.wishes[idx], title, link, price };
+                    }
+                    showToast("Zaktualizowano pomysł!", "success");
+                } else {
+                    state.wishes.unshift({
+                        id: wishId,
+                        owner: state.currentUser,
+                        title,
+                        link,
+                        price,
+                        reservedBy: null,
+                        createdAt: Date.now()
+                    });
+                    showToast("Dodano prezent do Twojej listy!", "success");
+                }
+                persistLocalState();
+            }
+
+            resetWishForm();
+        };
+
+        window.deleteWishItem = async function(wishId) {
+            if (useCloud && db) {
+                try {
+                    await deleteDoc(doc(db, "secret_santa", FAMILY_DOC_ID, "wishes", wishId));
+                    showToast("Usunięto pozycję z listy.", "info");
+                } catch (e) {
+                    showToast("Nie udało się usunąć pozycji.", "error");
+                }
+            } else {
+                state.wishes = state.wishes.filter(w => w.id !== wishId);
+                persistLocalState();
+                showToast("Usunięto pozycję z listy.", "info");
+            }
+        };
+
+        window.toggleReserveWish = async function(wishId) {
+            if (!state.currentUser) {
+                showToast("Wybierz swoje imię na górze strony, aby zarezerwować prezent!", "error");
+                return;
+            }
+
+            const wish = state.wishes.find(w => w.id === wishId);
+            if (!wish) return;
+
+            // Zabezpieczenie: autor nigdy nie rezerwuje własnego prezentu
+            if (wish.owner === state.currentUser) return;
+
+            const newReservedBy = (wish.reservedBy === state.currentUser) ? null : state.currentUser;
+
+            if (useCloud && db) {
+                try {
+                    const wishRef = doc(db, "secret_santa", FAMILY_DOC_ID, "wishes", wishId);
+                    await updateDoc(wishRef, { reservedBy: newReservedBy });
+                    showToast(newReservedBy ? "Zarezerwowano prezent! Autor listy tego nie widzi 🤫" : "Cofnięto rezerwację prezentu.", "success");
+                } catch (e) {
+                    showToast("Błąd podczas zmiany rezerwacji.", "error");
+                }
+            } else {
+                wish.reservedBy = newReservedBy;
+                persistLocalState();
+                showToast(newReservedBy ? "Zarezerwowano prezent! Autor listy tego nie widzi 🤫" : "Cofnięto rezerwację prezentu.", "success");
+            }
+        };
+
+        // =========================================================================
+        // 5. KODOWANIE UTF-8 <-> URL-SAFE BASE64 (DLA LINKÓW LOSOWANIA)
+        // =========================================================================
         function encodePayload(obj) {
             const jsonStr = JSON.stringify(obj);
             const bytes = new TextEncoder().encode(jsonStr);
@@ -261,7 +699,6 @@
             for (let i = 0; i < bytes.length; i++) {
                 binString += String.fromCharCode(bytes[i]);
             }
-            // Zamiana na URL-safe Base64
             return btoa(binString).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         }
 
@@ -279,21 +716,574 @@
                 const jsonStr = new TextDecoder().decode(bytes);
                 return JSON.parse(jsonStr);
             } catch (e) {
-                console.error("Błąd dekodowania linku:", e);
                 return null;
             }
         }
 
-        // ==========================================
-        // POWIADOMIENIA (TOAST ZAMIAST ALERT)
-        // ==========================================
+        // =========================================================================
+        // 6. PANEL ORGANIZATORA I ALGORYTM LOSOWANIA
+        // =========================================================================
+        window.addParticipant = async function() {
+            const input = document.getElementById('newParticipantInput');
+            const name = input.value.trim();
+            if (!name) return;
+
+            if (state.participants.some(p => p.toLowerCase() === name.toLowerCase())) {
+                showToast(`Osoba "${name}" jest już na liście!`, 'error');
+                return;
+            }
+
+            state.participants.push(name);
+            input.value = '';
+            input.focus();
+            document.getElementById('generatedLinksSection').classList.add('hidden');
+            renderAllViews();
+            await syncParticipantsToDb();
+        };
+
+        window.toggleBulkModal = function() {
+            document.getElementById('bulkAddArea').classList.toggle('hidden');
+        };
+
+        window.processBulkAdd = async function() {
+            const raw = document.getElementById('bulkInput').value;
+            const names = raw.split(/[\n,;]+/).map(n => n.trim()).filter(n => n.length > 0);
+            let added = 0;
+
+            names.forEach(name => {
+                if (!state.participants.some(p => p.toLowerCase() === name.toLowerCase())) {
+                    state.participants.push(name);
+                    added++;
+                }
+            });
+
+            document.getElementById('bulkInput').value = '';
+            toggleBulkModal();
+            document.getElementById('generatedLinksSection').classList.add('hidden');
+            renderAllViews();
+            if (added > 0) {
+                await syncParticipantsToDb();
+                showToast(`Dodano ${added} osób do listy.`, 'success');
+            }
+        };
+
+        window.removeParticipant = async function(index) {
+            const removed = state.participants[index];
+            state.participants.splice(index, 1);
+            state.exclusions = state.exclusions.filter(ex => ex.from !== removed && ex.to !== removed);
+            if (state.currentUser === removed) {
+                state.currentUser = "";
+            }
+            document.getElementById('generatedLinksSection').classList.add('hidden');
+            renderAllViews();
+            await syncParticipantsToDb();
+        };
+
+        window.addExclusion = function() {
+            const from = document.getElementById('exclFrom').value;
+            const to = document.getElementById('exclTo').value;
+            const mutual = document.getElementById('exclMutual').checked;
+
+            if (!from || !to) {
+                showToast('Wybierz obie osoby.', 'error');
+                return;
+            }
+            if (from === to) {
+                showToast('Nikt i tak nie może wylosować samego siebie!', 'info');
+                return;
+            }
+
+            if (!state.exclusions.some(e => e.from === from && e.to === to)) {
+                state.exclusions.push({ from, to });
+            }
+            if (mutual && !state.exclusions.some(e => e.from === to && e.to === from)) {
+                state.exclusions.push({ from: to, to: from });
+            }
+
+            document.getElementById('generatedLinksSection').classList.add('hidden');
+            renderExclusions();
+        };
+
+        window.removeExclusion = function(index) {
+            state.exclusions.splice(index, 1);
+            document.getElementById('generatedLinksSection').classList.add('hidden');
+            renderExclusions();
+        };
+
+        function solveSecretSanta(names, exclusionRules) {
+            const n = names.length;
+            const allowedReceivers = {};
+            for (const giver of names) {
+                allowedReceivers[giver] = names.filter(receiver => {
+                    if (giver === receiver) return false;
+                    return !exclusionRules.some(r => r.from === giver && r.to === receiver);
+                });
+                if (allowedReceivers[giver].length === 0) return null;
+            }
+
+            const sortedGivers = [...names].sort((a, b) => allowedReceivers[a].length - allowedReceivers[b].length);
+            const usedReceivers = new Set();
+            const assignment = {};
+
+            function backtrack(index) {
+                if (index === n) return true;
+                const giver = sortedGivers[index];
+                const candidates = [...allowedReceivers[giver]].sort(() => Math.random() - 0.5);
+
+                for (const receiver of candidates) {
+                    if (!usedReceivers.has(receiver)) {
+                        usedReceivers.add(receiver);
+                        assignment[giver] = receiver;
+                        if (backtrack(index + 1)) return true;
+                        usedReceivers.delete(receiver);
+                        delete assignment[giver];
+                    }
+                }
+                return false;
+            }
+
+            return backtrack(0) ? assignment : null;
+        }
+
+        window.generateLinks = async function() {
+            if (state.participants.length < 3) {
+                showToast('Dodaj przynajmniej 3 osoby, aby rozpocząć losowanie!', 'error');
+                return;
+            }
+
+            const assignment = solveSecretSanta(state.participants, state.exclusions);
+            if (!assignment) {
+                showToast('Zbyt wiele wykluczeń blokuje losowanie! Usuń część reguł.', 'error');
+                return;
+            }
+
+            await syncParticipantsToDb();
+
+            const note = document.getElementById('eventNote').value.trim();
+            const baseUrl = window.location.origin + window.location.pathname;
+            const container = document.getElementById('linksContainer');
+            container.innerHTML = '';
+
+            state.participants.forEach((giver, index) => {
+                const receiver = assignment[giver];
+                const encoded = encodePayload({ g: giver, r: receiver, n: note });
+                // Używamy parametru ?p= oraz hash dla pełnej kompatybilności z GitHub Pages
+                const personalUrl = `${baseUrl}?p=${encoded}`;
+
+                const row = document.createElement('div');
+                row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-stone-50 border border-stone-200 p-3.5 rounded-2xl';
+                row.innerHTML = `
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-full bg-red-100 text-red-800 font-bold text-xs flex items-center justify-center shrink-0">
+                            ${index + 1}
+                        </span>
+                        <div>
+                            <p class="font-bold text-stone-900 text-sm">${escapeHtml(giver)}</p>
+                            <p class="text-[11px] text-stone-400 font-mono truncate max-w-[180px] sm:max-w-[220px]">...?p=${encoded.substring(0, 14)}...</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 self-end sm:self-center">
+                        <button type="button" onclick="copyText('${escapeJs(personalUrl)}', 'Skopiowano link dla: ${escapeJs(giver)}!')" 
+                            class="bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 font-semibold text-xs px-3 py-2 rounded-xl transition shadow-sm">
+                            🔗 Link
+                        </button>
+                        <button type="button" onclick="copyInviteMessage('${escapeJs(giver)}', '${escapeJs(personalUrl)}')" 
+                            class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs px-3 py-2 rounded-xl transition shadow-sm">
+                            💬 Wiadomość
+                        </button>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+
+            const section = document.getElementById('generatedLinksSection');
+            section.classList.remove('hidden');
+            section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            showToast('Pary wylosowane! Rozdaj linki uczestnikom.', 'success');
+        };
+
+        window.copyInviteMessage = function(name, url) {
+            const msg = `Cześć ${name}! 🎄 Zapraszam do naszego świątecznego losowania prezentów i wspólnej listy życzeń. Kliknij w swój tajny link, sprawdź komu kupujesz prezent i dopisz swój list do Mikołaja: ${url}`;
+            copyText(msg, `Skopiowano wiadomość dla: ${name}!`);
+        };
+
+        // =========================================================================
+        // 7. WIDOK UCZESTNIKA, KONFETTI I RENDEROWANIE LIST ŻYCZEŃ
+        // =========================================================================
+        function checkIncomingUrl() {
+            const params = new URLSearchParams(window.location.search);
+            let token = params.get('p') || params.get('draw');
+            if (!token && window.location.hash.startsWith('#los=')) {
+                token = window.location.hash.substring(5);
+            }
+
+            if (token) {
+                const decoded = decodePayload(token);
+                if (decoded && decoded.g && decoded.r) {
+                    state.drawPayload = decoded;
+                    state.currentUser = decoded.g;
+                    localStorage.setItem("secret_santa_current_user", decoded.g);
+
+                    // Upewniamy się, że uczestnik z linku istnieje na liście
+                    if (!state.participants.includes(decoded.g)) {
+                        state.participants.push(decoded.g);
+                    }
+                    if (!state.participants.includes(decoded.r)) {
+                        state.participants.push(decoded.r);
+                    }
+
+                    document.getElementById('drawCardWithLink').classList.remove('hidden');
+                    document.getElementById('drawCardNoLink').classList.add('hidden');
+                    document.getElementById('viewerName').textContent = decoded.g;
+                    return;
+                }
+            }
+
+            // Odczyt zapamiętanej tożsamości z sesji
+            const savedUser = localStorage.getItem("secret_santa_current_user");
+            if (savedUser) {
+                state.currentUser = savedUser;
+            }
+        }
+
+        window.revealTarget = function() {
+            if (!state.drawPayload) return;
+
+            document.getElementById('mysteryBoxState').classList.add('hidden');
+            document.getElementById('revealedState').classList.remove('hidden');
+            document.getElementById('targetPersonName').textContent = state.drawPayload.r;
+            document.getElementById('targetWishlistOwner').textContent = state.drawPayload.r;
+
+            const noteBox = document.getElementById('viewerNoteBox');
+            const noteText = document.getElementById('viewerNoteText');
+            const noteContent = state.drawPayload.n || state.eventNote;
+
+            if (noteContent && noteContent.trim() !== '') {
+                noteText.textContent = noteContent;
+                noteBox.classList.remove('hidden');
+            } else {
+                noteBox.classList.add('hidden');
+            }
+
+            launchConfetti();
+            renderTargetWishlist();
+        };
+
+        function launchConfetti() {
+            const colors = ['#B91C1C', '#047857', '#D97706', '#F59E0B', '#DC2626'];
+            for (let i = 0; i < 45; i++) {
+                const piece = document.createElement('div');
+                piece.className = 'confetti-piece rounded-sm';
+                piece.style.left = Math.random() * 100 + 'vw';
+                piece.style.width = (Math.random() * 8 + 6) + 'px';
+                piece.style.height = (Math.random() * 8 + 6) + 'px';
+                piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                piece.style.animationDuration = (Math.random() * 2 + 2) + 's';
+                piece.style.animationDelay = (Math.random() * 0.5) + 's';
+                document.body.appendChild(piece);
+                setTimeout(() => piece.remove(), 4500);
+            }
+        }
+
+        window.handleIdentityChange = function(selectedName) {
+            state.currentUser = selectedName;
+            if (selectedName) {
+                localStorage.setItem("secret_santa_current_user", selectedName);
+            } else {
+                localStorage.removeItem("secret_santa_current_user");
+            }
+            resetWishForm();
+            renderAllViews();
+        };
+
+        window.editWishItem = function(wishId) {
+            const wish = state.wishes.find(w => w.id === wishId);
+            if (!wish) return;
+
+            document.getElementById('editingWishId').value = wish.id;
+            document.getElementById('wishTitleInput').value = wish.title || '';
+            document.getElementById('wishLinkInput').value = wish.link || '';
+            document.getElementById('wishPriceInput').value = wish.price || '';
+
+            document.getElementById('wishFormTitle').textContent = '✏️ Edytuj pomysł na prezent';
+            document.getElementById('saveWishSubmitBtn').textContent = 'Zapisz zmiany';
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+            document.getElementById('wishTitleInput').focus();
+        };
+
+        window.resetWishForm = function() {
+            document.getElementById('wishForm').reset();
+            document.getElementById('editingWishId').value = '';
+            document.getElementById('wishFormTitle').textContent = '➕ Dodaj nowy pomysł na prezent';
+            document.getElementById('saveWishSubmitBtn').textContent = 'Zapisz na mojej liście 🎄';
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+        };
+
+        // =========================================================================
+        // 8. RENDEROWANIE WSZYSTKICH WIDOKÓW
+        // =========================================================================
+        function renderAllViews() {
+            renderOrganizerParticipants();
+            renderExclusions();
+            syncIdentityDropdowns();
+            renderMyOwnWishlist();
+            renderTargetWishlist();
+            renderFamilyWishlistsBoard();
+        }
+
+        function syncIdentityDropdowns() {
+            const selects = [
+                document.getElementById('myIdentitySelect'),
+                document.getElementById('boardIdentitySelect')
+            ];
+
+            const optionsHtml = '<option value="">-- Wybierz swoje imię --</option>' + 
+                state.participants.map(p => 
+                    `<option value="${escapeHtml(p)}" ${p === state.currentUser ? 'selected' : ''}>${escapeHtml(p)}</option>`
+                ).join('');
+
+            selects.forEach(sel => {
+                if (sel) sel.innerHTML = optionsHtml;
+            });
+        }
+
+        function renderMyOwnWishlist() {
+            const editor = document.getElementById('myWishlistEditor');
+            const noId = document.getElementById('myWishlistNoIdentity');
+            const container = document.getElementById('myOwnWishesContainer');
+
+            if (!state.currentUser) {
+                editor.classList.add('hidden');
+                noId.classList.remove('hidden');
+                return;
+            }
+
+            editor.classList.remove('hidden');
+            noId.classList.add('hidden');
+
+            const myWishes = state.wishes.filter(w => w.owner === state.currentUser);
+
+            if (myWishes.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-5 text-xs text-stone-400 italic">
+                        Twój list do Mikołaja jest jeszcze pusty. Dodaj pierwszy pomysł powyżej!
+                    </div>
+                `;
+                return;
+            }
+
+            // WAŻNE: Autor listy NIGDY nie widzi statusu rezerwacji (reservedBy)!
+            container.innerHTML = myWishes.map(w => `
+                <div class="flex items-start justify-between gap-3 bg-emerald-50/50 border border-emerald-200/80 p-3.5 rounded-2xl">
+                    <div class="space-y-1 min-w-0">
+                        <p class="font-semibold text-stone-900 text-sm break-words">${escapeHtml(w.title)}</p>
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            ${w.price ? `<span class="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md font-medium">💰 ${escapeHtml(w.price)}</span>` : ''}
+                            ${w.link ? `<a href="${escapeHtml(w.link)}" target="_blank" rel="noopener noreferrer" class="text-red-700 hover:underline font-medium inline-flex items-center gap-1">🔗 Link do sklepu ↗</a>` : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="editWishItem('${w.id}')" class="p-2 text-stone-500 hover:text-emerald-800 hover:bg-emerald-100 rounded-xl transition" title="Edytuj">
+                            ✏️
+                        </button>
+                        <button type="button" onclick="deleteWishItem('${w.id}')" class="p-2 text-stone-500 hover:text-red-700 hover:bg-red-100 rounded-xl transition" title="Usuń">
+                            🗑️
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderTargetWishlist() {
+            if (!state.drawPayload) return;
+            const targetName = state.drawPayload.r;
+            const container = document.getElementById('targetWishlistContainer');
+            const targetWishes = state.wishes.filter(w => w.owner === targetName);
+
+            if (targetWishes.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-stone-50 border border-dashed border-stone-200 rounded-2xl p-4 text-center text-xs text-stone-500">
+                        <strong>${escapeHtml(targetName)}</strong> nie dodał(a) jeszcze żadnych pomysłów do swojego listu. Zajrzyj tu ponownie za jakiś czas!
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = targetWishes.map(w => renderWishCardForViewer(w)).join('');
+        }
+
+        function renderFamilyWishlistsBoard() {
+            const grid = document.getElementById('familyWishlistsGrid');
+            const emptyState = document.getElementById('emptyFamilyState');
+
+            if (state.participants.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            grid.innerHTML = state.participants.map(person => {
+                const isMe = (person === state.currentUser);
+                const personWishes = state.wishes.filter(w => w.owner === person);
+
+                let wishesHtml = '';
+                if (personWishes.length === 0) {
+                    wishesHtml = `<p class="text-xs text-stone-400 italic py-2">Brak wpisanych życzeń...</p>`;
+                } else if (isMe) {
+                    // Widok własnej listy (bez informacji o rezerwacjach!)
+                    wishesHtml = personWishes.map(w => `
+                        <div class="flex items-center justify-between gap-2 bg-stone-50 border border-stone-200/70 p-3 rounded-xl">
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium text-stone-900 break-words">${escapeHtml(w.title)}</p>
+                                <div class="flex flex-wrap gap-2 mt-1 text-xs">
+                                    ${w.price ? `<span class="text-amber-800 font-medium">💰 ${escapeHtml(w.price)}</span>` : ''}
+                                    ${w.link ? `<a href="${escapeHtml(w.link)}" target="_blank" rel="noopener noreferrer" class="text-red-700 hover:underline">🔗 Zobacz link ↗</a>` : ''}
+                                </div>
+                            </div>
+                            <span class="text-[11px] text-emerald-700 font-medium shrink-0">Twoje życzenie</span>
+                        </div>
+                    `).join('');
+                } else {
+                    // Widok listy innej osoby (z dyskretnym przyciskiem rezerwacji!)
+                    wishesHtml = personWishes.map(w => renderWishCardForViewer(w)).join('');
+                }
+
+                return `
+                    <div class="bg-white rounded-3xl shadow-md border ${isMe ? 'border-emerald-300 ring-2 ring-emerald-100' : 'border-stone-200/80'} p-5 sm:p-6 space-y-3">
+                        <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-9 h-9 rounded-full ${isMe ? 'bg-emerald-700 text-white' : 'bg-red-100 text-red-800'} font-bold text-sm flex items-center justify-center">
+                                    ${escapeHtml(person.charAt(0).toUpperCase())}
+                                </span>
+                                <div>
+                                    <h3 class="font-bold text-stone-900 text-base flex items-center gap-2">
+                                        <span>${escapeHtml(person)}</span>
+                                        ${isMe ? '<span class="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">To Ty</span>' : ''}
+                                    </h3>
+                                    <p class="text-[11px] text-stone-400">${personWishes.length} ${personWishes.length === 1 ? 'pomysł' : (personWishes.length >= 2 && personWishes.length <= 4 ? 'pomysły' : 'pomysłów')}</p>
+                                </div>
+                            </div>
+                            ${isMe ? `
+                                <button type="button" onclick="switchTab('myDraw')" class="text-xs font-semibold text-emerald-700 hover:underline">
+                                    ✍️ Edytuj moją listę
+                                </button>
+                            ` : ''}
+                        </div>
+                        <div class="space-y-2">
+                            ${wishesHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderWishCardForViewer(w) {
+            const isReserved = Boolean(w.reservedBy);
+            const reservedByMe = (w.reservedBy === state.currentUser && state.currentUser !== "");
+
+            return `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 rounded-2xl border transition ${isReserved ? 'bg-stone-100/80 border-stone-200' : 'bg-amber-50/40 border-amber-200/70'}">
+                    <div class="space-y-1 min-w-0 ${isReserved ? 'opacity-70' : ''}">
+                        <p class="text-sm font-semibold text-stone-900 break-words ${isReserved ? 'line-through decoration-stone-400' : ''}">
+                            ${escapeHtml(w.title)}
+                        </p>
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            ${w.price ? `<span class="bg-white border border-stone-200 text-stone-700 px-2 py-0.5 rounded-md font-medium">💰 ${escapeHtml(w.price)}</span>` : ''}
+                            ${w.link ? `<a href="${escapeHtml(w.link)}" target="_blank" rel="noopener noreferrer" class="text-red-700 hover:underline font-medium">🔗 Link do sklepu ↗</a>` : ''}
+                        </div>
+                    </div>
+                    <div class="shrink-0 self-end sm:self-center">
+                        ${reservedByMe ? `
+                            <button type="button" onclick="toggleReserveWish('${w.id}')" 
+                                class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-3 py-1.5 rounded-xl shadow-sm transition">
+                                ✅ Zarezerwowane przez Ciebie (Cofnij)
+                            </button>
+                        ` : (isReserved ? `
+                            <span class="inline-block bg-stone-200 text-stone-600 text-xs font-semibold px-3 py-1.5 rounded-xl">
+                                🤫 Ktoś już to kupuje
+                            </span>
+                        ` : `
+                            <button type="button" onclick="toggleReserveWish('${w.id}')" 
+                                class="bg-white hover:bg-red-50 border border-stone-300 hover:border-red-300 text-stone-800 hover:text-red-800 text-xs font-semibold px-3 py-1.5 rounded-xl shadow-sm transition">
+                                Zarezerwuj / Kupię to 🤫
+                            </button>
+                        `)}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderOrganizerParticipants() {
+            const container = document.getElementById('participantsList');
+            const countBadge = document.getElementById('participantCount');
+            const len = state.participants.length;
+            countBadge.textContent = `${len} ${len === 1 ? 'osoba' : (len >= 2 && len <= 4 ? 'osoby' : 'osób')}`;
+
+            if (len === 0) {
+                container.innerHTML = '<span class="text-xs text-stone-400 italic py-1">Dodaj minimum 3 osoby, aby rozpocząć losowanie...</span>';
+            } else {
+                container.innerHTML = state.participants.map((name, idx) => `
+                    <span class="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-950 text-sm font-medium px-3 py-1.5 rounded-xl">
+                        <span>${escapeHtml(name)}</span>
+                        <button type="button" onclick="removeParticipant(${idx})" class="text-emerald-600 hover:text-red-600 font-bold ml-1" title="Usuń">×</button>
+                    </span>
+                `).join('');
+            }
+
+            const optionsHtml = '<option value="">Wybierz osobę...</option>' + 
+                state.participants.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+            document.getElementById('exclFrom').innerHTML = optionsHtml;
+            document.getElementById('exclTo').innerHTML = optionsHtml;
+        }
+
+        function renderExclusions() {
+            const container = document.getElementById('exclusionsList');
+            if (state.exclusions.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+            container.innerHTML = state.exclusions.map((ex, idx) => `
+                <div class="flex items-center justify-between bg-red-50/70 border border-red-100 text-xs text-red-900 px-3 py-2 rounded-xl">
+                    <span>🚫 <strong>${escapeHtml(ex.from)}</strong> nie wylosuje osoby <strong>${escapeHtml(ex.to)}</strong></span>
+                    <button type="button" onclick="removeExclusion(${idx})" class="text-red-500 hover:text-red-800 font-bold px-1.5">Usuń</button>
+                </div>
+            `).join('');
+        }
+
+        // =========================================================================
+        // 9. NAWIGACJA ZAKŁADEK I NARZĘDZIA POMOCNICZE
+        // =========================================================================
+        window.switchTab = function(tabName) {
+            const tabs = {
+                myDraw: { btn: document.getElementById('tabBtnMyDraw'), view: document.getElementById('viewMyDraw') },
+                wishlists: { btn: document.getElementById('tabBtnWishlists'), view: document.getElementById('viewWishlists') },
+                organizer: { btn: document.getElementById('tabBtnOrganizer'), view: document.getElementById('viewOrganizer') }
+            };
+
+            Object.keys(tabs).forEach(key => {
+                if (key === tabName) {
+                    tabs[key].view.classList.remove('hidden');
+                    tabs[key].btn.className = 'py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 bg-red-700 text-white shadow-sm';
+                } else {
+                    tabs[key].view.classList.add('hidden');
+                    tabs[key].btn.className = 'py-2.5 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 text-stone-600 hover:bg-stone-100';
+                }
+            });
+        };
+
+        window.toggleFirebaseHelpModal = function() {
+            document.getElementById('firebaseHelpModal').classList.toggle('hidden');
+        };
+
         let toastTimeout;
-        function showToast(message, type = 'info') {
+        window.showToast = function(message, type = 'info') {
             const toast = document.getElementById('toastMessage');
             const icon = document.getElementById('toastIcon');
             const text = document.getElementById('toastText');
 
-            toast.className = 'fixed top-5 left-1/2 transform -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-lg font-medium text-sm transition-all duration-300 flex items-center gap-2 max-w-[90vw]';
+            toast.className = 'fixed top-12 left-1/2 transform -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-xl font-medium text-sm transition-all duration-300 flex items-center gap-2 max-w-[92vw]';
             
             if (type === 'error') {
                 toast.classList.add('bg-red-700', 'text-white');
@@ -313,283 +1303,9 @@
             toastTimeout = setTimeout(() => {
                 toast.classList.add('hidden');
             }, 3500);
-        }
+        };
 
-        // ==========================================
-        // ZARZĄDZANIE UCZESTNIKAMI I WYKLUCZENIAMI
-        // ==========================================
-        function addParticipant() {
-            const input = document.getElementById('newParticipantInput');
-            const name = input.value.trim();
-            
-            if (!name) return;
-            if (participants.some(p => p.toLowerCase() === name.toLowerCase())) {
-                showToast(`Osoba "${name}" jest już na liście!`, 'error');
-                return;
-            }
-
-            participants.push(name);
-            input.value = '';
-            input.focus();
-            hideGeneratedSection();
-            renderParticipants();
-        }
-
-        function toggleBulkModal() {
-            const area = document.getElementById('bulkAddArea');
-            area.classList.toggle('hidden');
-        }
-
-        function processBulkAdd() {
-            const raw = document.getElementById('bulkInput').value;
-            const names = raw.split(/[\n,;]+/).map(n => n.trim()).filter(n => n.length > 0);
-            
-            let addedCount = 0;
-            names.forEach(name => {
-                if (!participants.some(p => p.toLowerCase() === name.toLowerCase())) {
-                    participants.push(name);
-                    addedCount++;
-                }
-            });
-
-            document.getElementById('bulkInput').value = '';
-            toggleBulkModal();
-            hideGeneratedSection();
-            renderParticipants();
-            
-            if (addedCount > 0) {
-                showToast(`Dodano ${addedCount} osób do listy.`, 'success');
-            }
-        }
-
-        function removeParticipant(index) {
-            const removedName = participants[index];
-            participants.splice(index, 1);
-            // Usuń powiązane wykluczenia
-            exclusions = exclusions.filter(ex => ex.from !== removedName && ex.to !== removedName);
-            hideGeneratedSection();
-            renderParticipants();
-        }
-
-        function renderParticipants() {
-            const container = document.getElementById('participantsList');
-            const countBadge = document.getElementById('participantCount');
-            countBadge.textContent = `${participants.length} ${participants.length === 1 ? 'osoba' : (participants.length >= 2 && participants.length <= 4 ? 'osoby' : 'osób')}`;
-
-            if (participants.length === 0) {
-                container.innerHTML = '<span class="text-xs text-stone-400 italic py-1">Dodaj minimum 3 osoby, aby rozpocząć losowanie...</span>';
-            } else {
-                container.innerHTML = participants.map((name, idx) => `
-                    <span class="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-950 text-sm font-medium px-3 py-1.5 rounded-xl">
-                        <span>${escapeHtml(name)}</span>
-                        <button type="button" onclick="removeParticipant(${idx})" class="text-emerald-600 hover:text-red-600 font-bold ml-1 focus:outline-none" title="Usuń">×</button>
-                    </span>
-                `).join('');
-            }
-
-            updateExclusionDropdowns();
-            renderExclusions();
-        }
-
-        function updateExclusionDropdowns() {
-            const fromSelect = document.getElementById('exclFrom');
-            const toSelect = document.getElementById('exclTo');
-            
-            const optionsHtml = '<option value="">Wybierz osobę...</option>' + 
-                participants.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
-            
-            fromSelect.innerHTML = optionsHtml;
-            toSelect.innerHTML = optionsHtml;
-        }
-
-        function addExclusion() {
-            const from = document.getElementById('exclFrom').value;
-            const to = document.getElementById('exclTo').value;
-            const mutual = document.getElementById('exclMutual').checked;
-
-            if (!from || !to) {
-                showToast('Wybierz obie osoby, aby dodać wykluczenie.', 'error');
-                return;
-            }
-            if (from === to) {
-                showToast('Nikt i tak nie może wylosować samego siebie!', 'info');
-                return;
-            }
-
-            addSingleExclusionRule(from, to);
-            if (mutual) {
-                addSingleExclusionRule(to, from);
-            }
-
-            hideGeneratedSection();
-            renderExclusions();
-        }
-
-        function addSingleExclusionRule(from, to) {
-            const exists = exclusions.some(e => e.from === from && e.to === to);
-            if (!exists) {
-                exclusions.push({ from, to });
-            }
-        }
-
-        function removeExclusion(index) {
-            exclusions.splice(index, 1);
-            hideGeneratedSection();
-            renderExclusions();
-        }
-
-        function renderExclusions() {
-            const container = document.getElementById('exclusionsList');
-            if (exclusions.length === 0) {
-                container.innerHTML = '';
-                return;
-            }
-
-            container.innerHTML = exclusions.map((ex, idx) => `
-                <div class="flex items-center justify-between bg-red-50/70 border border-red-100 text-xs text-red-900 px-3 py-2 rounded-xl">
-                    <span>🚫 <strong>${escapeHtml(ex.from)}</strong> nie wylosuje osoby <strong>${escapeHtml(ex.to)}</strong></span>
-                    <button type="button" onclick="removeExclusion(${idx})" class="text-red-500 hover:text-red-800 font-bold px-1.5">Usuń</button>
-                </div>
-            `).join('');
-        }
-
-        function hideGeneratedSection() {
-            document.getElementById('generatedLinksSection').classList.add('hidden');
-        }
-
-        // ==========================================
-        // ALGORYTM LOSOWANIA Z UWZGLĘDNIENIEM WYKLUCZEŃ
-        // ==========================================
-        function solveSecretSanta(names, exclusionRules) {
-            const n = names.length;
-            // Budujemy mapę dozwolonych odbiorców dla każdego uczestnika
-            const allowedReceivers = {};
-            for (const giver of names) {
-                allowedReceivers[giver] = names.filter(receiver => {
-                    if (giver === receiver) return false;
-                    const isExcluded = exclusionRules.some(r => r.from === giver && r.to === receiver);
-                    return !isExcluded;
-                });
-                // Szybkie sprawdzenie: jeśli ktoś nie ma nikogo do wylosowania
-                if (allowedReceivers[giver].length === 0) return null;
-            }
-
-            // Sortujemy darczyńców od tych z najmniejszą liczbą opcji (heurystyka MRV - przyspiesza backtracking)
-            const sortedGivers = [...names].sort((a, b) => allowedReceivers[a].length - allowedReceivers[b].length);
-            
-            const usedReceivers = new Set();
-            const assignment = {};
-
-            function backtrack(index) {
-                if (index === n) {
-                    return true; // Wszyscy przydzieleni!
-                }
-
-                const giver = sortedGivers[index];
-                // Losowa kolejność kandydatów dla pełnej losowości wyniku
-                const candidates = shuffleArray([...allowedReceivers[giver]]);
-
-                for (const receiver of candidates) {
-                    if (!usedReceivers.has(receiver)) {
-                        usedReceivers.add(receiver);
-                        assignment[giver] = receiver;
-
-                        if (backtrack(index + 1)) {
-                            return true;
-                        }
-
-                        // Cofnięcie ruchu (backtrack)
-                        usedReceivers.delete(receiver);
-                        delete assignment[giver];
-                    }
-                }
-                return false;
-            }
-
-            const success = backtrack(0);
-            return success ? assignment : null;
-        }
-
-        function shuffleArray(array) {
-            for (let i = array.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [array[i], array[j]] = [array[j], array[i]];
-            }
-            return array;
-        }
-
-        // ==========================================
-        // GENEROWANIE LINKÓW DLA ORGANIZATORA
-        // ==========================================
-        function generateLinks() {
-            if (participants.length < 3) {
-                showToast('Dodaj przynajmniej 3 osoby, aby losowanie miało sens!', 'error');
-                return;
-            }
-
-            const assignment = solveSecretSanta(participants, exclusions);
-
-            if (!assignment) {
-                showToast('Nie udało się wylosować par! Zbyt wiele wykluczeń blokuje rozwiązanie. Usuń część reguł.', 'error');
-                return;
-            }
-
-            const note = document.getElementById('eventNote').value.trim();
-            const baseUrl = window.location.href.split('#')[0];
-            const container = document.getElementById('linksContainer');
-            container.innerHTML = '';
-
-            participants.forEach((giver, index) => {
-                const receiver = assignment[giver];
-                const payload = {
-                    g: giver,      // giver (uczestnik)
-                    r: receiver,   // receiver (wylosowana osoba)
-                    n: note        // note (budżet/zasady)
-                };
-
-                const encoded = encodePayload(payload);
-                const personalUrl = `${baseUrl}#los=${encoded}`;
-
-                const row = document.createElement('div');
-                row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-stone-50 border border-stone-200 p-3.5 rounded-2xl';
-                
-                row.innerHTML = `
-                    <div class="flex items-center gap-2.5">
-                        <span class="w-8 h-8 rounded-full bg-red-100 text-red-800 font-bold text-xs flex items-center justify-center shrink-0">
-                            ${index + 1}
-                        </span>
-                        <div>
-                            <p class="font-bold text-stone-900 text-sm">${escapeHtml(giver)}</p>
-                            <p class="text-[11px] text-stone-400 font-mono truncate max-w-[180px] sm:max-w-[210px]">...#los=${encoded.substring(0, 14)}...</p>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-2 self-end sm:self-center">
-                        <button type="button" onclick="copyText('${escapeJs(personalUrl)}', 'Skopiowano link dla: ${escapeJs(giver)}!')" 
-                            class="bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 font-semibold text-xs px-3 py-2 rounded-xl transition shadow-sm">
-                            🔗 Kopiuj link
-                        </button>
-                        <button type="button" onclick="copyInviteMessage('${escapeJs(giver)}', '${escapeJs(personalUrl)}')" 
-                            class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs px-3 py-2 rounded-xl transition shadow-sm" title="Kopiuje gotową wiadomość z linkiem">
-                            💬 Wiadomość
-                        </button>
-                    </div>
-                `;
-                container.appendChild(row);
-            });
-
-            const section = document.getElementById('generatedLinksSection');
-            section.classList.remove('hidden');
-            section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            showToast('Pary wylosowane! Możesz teraz rozesłać linki.', 'success');
-        }
-
-        function copyInviteMessage(name, url) {
-            const msg = `Cześć ${name}! 🎄 Zapraszam do naszego świątecznego losowania prezentów. Kliknij w swój tajny link, aby sprawdzić, komu kupujesz prezent: ${url}`;
-            copyText(msg, `Skopiowano gotową wiadomość dla: ${name}!`);
-        }
-
-        // Niezawodne kopiowanie do schowka (działa również w iframe)
-        function copyText(text, successMsg) {
+        window.copyText = function(text, successMsg) {
             const textArea = document.createElement("textarea");
             textArea.value = text;
             textArea.style.position = "fixed";
@@ -604,88 +1320,23 @@
                 showToast('Nie udało się skopiować automatycznie.', 'error');
             }
             document.body.removeChild(textArea);
-        }
+        };
 
-        // ==========================================
-        // TRYB UCZESTNIKA I ROUTING HASH URL
-        // ==========================================
-        let currentParticipantData = null;
-
-        function checkUrlHash() {
-            const hash = window.location.hash;
-            if (hash && hash.startsWith('#los=')) {
-                const token = hash.substring(5);
-                const data = decodePayload(token);
-
-                if (data && data.g && data.r) {
-                    currentParticipantData = data;
-                    showParticipantView(data);
-                    return;
-                } else {
-                    showToast('Link jest nieprawidłowy lub uszkodzony.', 'error');
-                }
-            }
-            showOrganizerView();
-        }
-
-        function showParticipantView(data) {
-            document.getElementById('organizerView').classList.add('hidden');
-            document.getElementById('participantView').classList.remove('hidden');
-            
-            // Reset stanu odkrycia przy zmianie linku
-            document.getElementById('mysteryBoxState').classList.remove('hidden');
-            document.getElementById('revealedState').classList.add('hidden');
-
-            document.getElementById('viewerName').textContent = data.g;
-        }
-
-        function revealTarget() {
-            if (!currentParticipantData) return;
-
-            document.getElementById('mysteryBoxState').classList.add('hidden');
-            document.getElementById('revealedState').classList.remove('hidden');
-
-            document.getElementById('targetPersonName').textContent = currentParticipantData.r;
-
-            const noteBox = document.getElementById('viewerNoteBox');
-            const noteText = document.getElementById('viewerNoteText');
-            if (currentParticipantData.n && currentParticipantData.n.trim() !== '') {
-                noteText.textContent = currentParticipantData.n;
-                noteBox.classList.remove('hidden');
-            } else {
-                noteBox.classList.add('hidden');
-            }
-        }
-
-        function showOrganizerView() {
-            document.getElementById('participantView').classList.add('hidden');
-            document.getElementById('organizerView').classList.remove('hidden');
-        }
-
-        function switchToOrganizer() {
-            // Czyścimy hash z paska adresu bez przeładowania strony
-            history.pushState("", document.title, window.location.pathname + window.location.search);
-            currentParticipantData = null;
-            showOrganizerView();
-        }
-
-        // Pomocnicze zabezpieczenie XSS
         function escapeHtml(str) {
+            if (!str) return '';
             const div = document.createElement('div');
             div.textContent = str;
             return div.innerHTML;
         }
 
         function escapeJs(str) {
+            if (!str) return '';
             return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"');
         }
 
-        // Nasłuchiwanie zmian w URL oraz start aplikacji
-        window.addEventListener('hashchange', checkUrlHash);
-        window.addEventListener('DOMContentLoaded', () => {
-            renderParticipants();
-            checkUrlHash();
-        });
+        // Start aplikacji
+        checkIncomingUrl();
+        initDatabase();
     </script>
 </body>
 </html>
